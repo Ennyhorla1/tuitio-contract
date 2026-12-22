@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use super::*;
+use soroban_sdk::testutils::Ledger as _;
 use soroban_sdk::{
     testutils::Address as _, testutils::Events as _, testutils::MockAuth,
     testutils::MockAuthInvoke, Env, String, Vec,
@@ -172,7 +173,9 @@ fn suspend_blocks_payout_lookup() {
     );
 
     // After 24 hours, it is fully suspended.
-    env.ledger().set(env.ledger().get().timestamp + 86401);
+    let mut info = env.ledger().get();
+    info.timestamp += 86401;
+    env.ledger().set(info);
 
     assert!(!client.is_verified(&school));
     let err = client.try_payout_of(&school).err().unwrap().unwrap();
