@@ -26,6 +26,8 @@ use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
 
 /// Ledgers produced in roughly one day at ~5s close time.
 const DAY_IN_LEDGERS: u32 = 17_280;
+/// Suspension takes effect after 1 day (roughly).
+const SUSPENSION_TIMELOCK: u64 = 86_400;
 /// Extend the instance TTL when it drops below 30 days.
 const INSTANCE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 /// Extend the instance TTL out to 60 days.
@@ -147,10 +149,11 @@ impl InstitutionRegistry {
             return Err(RegistryError::InvalidStatus);
         }
         record.status = InstitutionStatus::Suspended;
+        record.registered_at = env.ledger().timestamp();
         Self::store(&env, &institution, &record);
         events::InstitutionSuspended {
             institution,
-            suspended_at: env.ledger().timestamp(),
+            suspended_at: record.registered_at,
         }
         .publish(&env);
         Ok(())
@@ -265,7 +268,16 @@ impl InstitutionRegistry {
     /// can use it as a plain predicate.
     pub fn is_verified(env: Env, institution: Address) -> bool {
         match Self::load(&env, &institution) {
-            Ok(record) => record.status == InstitutionStatus::Verified,
+            Ok(record) => {
+                if record.status == InstitutionStatus::Suspended {
+                    let now = env.ledger().timestamp();
+                    if now < record.registered_at.saturating_add(SUSPENSION_TIMELOCK) {
+                        return true;
+                    }
+                    return false;
+                }
+                record.status == InstitutionStatus::Verified
+            }
             Err(_) => false,
         }
     }

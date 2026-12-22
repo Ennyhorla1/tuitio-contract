@@ -165,6 +165,12 @@ fn suspend_blocks_payout_lookup() {
 
     client.suspend(&school);
 
+    // Suspension has a 24-hour (86400s) grace period.
+    assert!(client.is_verified(&school), "should be active during appeal window");
+
+    // After 24 hours, it is fully suspended.
+    env.ledger().set(env.ledger().get().timestamp + 86401);
+
     assert!(!client.is_verified(&school));
     let err = client.try_payout_of(&school).err().unwrap().unwrap();
     assert_eq!(err, RegistryError::InvalidStatus);
